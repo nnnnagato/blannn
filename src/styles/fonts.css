@@ -1,0 +1,4 @@
+/* Fuentes incluidas en el proyecto (no dependen de npm). Inter, Syne y JetBrains Mono: licencia SIL OFL. */
+@font-face { font-family: "Inter Variable"; font-style: normal; font-display: swap; font-weight: 100 900; src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Syne Variable"; font-style: normal; font-display: swap; font-weight: 400 800; src: url("../assets/fonts/syne-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "JetBrains Mono Variable"; font-style: normal; font-display: swap; font-weight: 100 800; src: url("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations"); }

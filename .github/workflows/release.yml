@@ -1,0 +1,40 @@
+name: Release
+
+# Se ejecuta al publicar una etiqueta, p. ej.:  git tag v0.1.0 && git push --tags
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "blannn ${{ github.ref_name }}"
+          releaseBody: "Instalador para Windows 10 (1809+) / 11 / LTSC. Ver README para requisitos."
+          releaseDraft: true
+          args: --bundles nsis
+      - name: Versión portable (zip)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path src-tauri/target/release/blannn.exe -DestinationPath blannn-portable-${{ github.ref_name }}.zip
+          gh release upload ${{ github.ref_name }} blannn-portable-${{ github.ref_name }}.zip --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

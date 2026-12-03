@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos mínimos de la ventana de la isla",
+  "windows": [
+    "main",
+    "ov1",
+    "ov2",
+    "ov3",
+    "ov4",
+    "ov5",
+    "ov6",
+    "ov7"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

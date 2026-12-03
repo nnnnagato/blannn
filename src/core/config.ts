@@ -1,0 +1,65 @@
+import { call } from "./ipc";
+import type { AppConfig, ConfigPatch } from "./types";
+import { setGlassEnabled } from "./glass";
+import { resolveLang, setLang } from "./i18n";
+
+type Listener = (c: AppConfig) => void;
+
+function hexToRgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+export class ConfigStore {
+  value!: AppConfig;
+  private listeners = new Set<Listener>();
+
+  async load(): Promise<void> {
+    this.value = await call<AppConfig>("get_config");
+    this.apply();
+  }
+
+  /** Aplica el parche en Rust (valida y persiste) y actualiza la interfaz. */
+  async set(patch: ConfigPatch): Promise<void> {
+    this.value = await call<AppConfig>("set_config", { patch });
+    this.apply();
+    this.listeners.forEach((l) => l(this.value));
+  }
+
+  /** Recarga desde Rust (p. ej. si cambió desde la bandeja). */
+  async reload(): Promise<void> {
+    await this.load();
+    this.listeners.forEach((l) => l(this.value));
+  }
+
+  subscribe(l: Listener): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  private mq = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+
+  /** "auto" sigue el tema de Windows. */
+  resolveTheme(): "light" | "dark" {
+    const t = this.value.theme;
+    if (t === "light" || t === "dark") return t;
+    return this.mq?.matches ? "dark" : "light";
+  }
+
+  /** Reaplica el tema cuando Windows cambia de claro a oscuro. */
+  watchSystemTheme(): void {
+    this.mq?.addEventListener("change", () => {
+      if (this.value.theme === "auto") document.documentElement.dataset.theme = this.resolveTheme();
+    });
+  }
+
+  private apply(): void {
+    const root = document.documentElement;
+    root.style.setProperty("--accent", this.value.accent);
+    root.style.setProperty("--accent-rgb", hexToRgb(this.value.accent));
+    root.dataset.glass = this.value.glass;
+    setGlassEnabled(this.value.glass === "high");
+    root.dataset.theme = this.resolveTheme();
+    setLang(resolveLang(this.value.language));
+  }
+}
