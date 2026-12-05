@@ -41,7 +41,7 @@ create(ctx): {
 }
 ```
 
-Prioridades usadas por los módulos incluidos: reloj 1 · música 10 · Claude (listo) 25 · Claude (trabajando) 30 · Claude (necesita atención) 50 · volumen (rueda) 60.
+Prioridades usadas por los módulos incluidos: reloj 1 · música 10.
 
 `ctx` ofrece:
 
@@ -57,7 +57,7 @@ Prioridades usadas por los módulos incluidos: reloj 1 · música 10 · Claude (
 | `h(tag, attrs, ...hijos)`, `icon(nombre)`, `registerIcon(nombre, svg)` | Utilidades de DOM |
 | `t(clave)`, `lang()` | Textos del idioma activo |
 
-Clases CSS listas para usar: `glass` (material líquido), `gbtn`, `pill-btn`, `chip`, `tide` / `tide-fill` (barra con `--v: 0..1`), `scroll`.
+Clases CSS listas para usar: `gbtn`, `pill-btn`, `chip`, `tide` / `tide-fill` (barra con `--v: 0..1`), `scroll`.
 
 Iconos incluidos: `play pause next prev volume mute music spark clock sliders pin check alert puzzle`.
 
@@ -70,5 +70,5 @@ Iconos incluidos: `play pause next prev volume mute music spark clock sliders pi
 ## Comandos de sistema disponibles para módulos
 
 `sys_stats` (CPU/RAM/batería), `radios_get` / `radio_set`, `brightness_get` / `brightness_set`,
-`mixer_list` / `mixer_set`, `audio_outputs` / `audio_set_output(id)`, `wireless_devices`. Todos son asíncronos y no bloquean la interfaz. Consúltalos solo
+`mixer_list` / `mixer_set`, `audio_outputs` / `audio_set_output(id)`. Todos son asíncronos y no bloquean la interfaz. Consúltalos solo
 mientras el módulo esté visible (`onShow` / `onHide`) para no gastar CPU ni RAM.

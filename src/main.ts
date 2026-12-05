@@ -2,17 +2,15 @@ import "./styles/fonts.css";
 import "./styles/theme.css";
 import "./styles/island.css";
 import "./styles/dock.css";
-import "./styles/side.css";
 import "./styles/settings.css";
 import { call, on, isTauri } from "./core/ipc";
 import { ConfigStore } from "./core/config";
 import { Island } from "./core/island";
 import { Dock } from "./core/dock";
-import { Side } from "./core/side";
 import { SettingsWindow } from "./core/settings-window";
 import { RegionHub } from "./core/regions";
+import { initTextFocus } from "./core/textfocus";
 import { VolumeService } from "./core/volume";
-import { autoLens } from "./core/glass";
 import { allModules, loadUserModules } from "./core/registry";
 import { h, icon, registerIcon } from "./core/dom";
 import { getLang, t } from "./core/i18n";
@@ -44,9 +42,9 @@ async function boot(): Promise<void> {
   const config = new ConfigStore();
   await config.load();
   config.watchSystemTheme();
-  autoLens();
   await loadUserModules();
 
+  initTextFocus();
   const hub = new RegionHub();
   void on<string | null>("blannn:over", (id) => hub.setOver(id));
 
@@ -65,7 +63,6 @@ async function boot(): Promise<void> {
 
   let island: Island | null = null;
   let dock: Dock | null = null;
-  let side: Side | null = null;
 
   const mount = (id: string): HTMLElement => {
     const el = document.createElement("div");
@@ -103,18 +100,6 @@ async function boot(): Promise<void> {
     } else if (dock) {
       dock.layout();
       dock.rebuild();
-    }
-
-    // Si la isla vive en el mismo costado, el panel de Claude va dentro de la isla (no se superponen).
-    const wantSide = c.side.enabled && !c.disabled_modules.includes("claude") && wanted(c.side.monitors, mon) && !(wantIsland && c.island.edge === c.side.edge);
-    if (wantSide && !side) side = new Side(mount("side"), host);
-    else if (!wantSide && side) {
-      side.dispose();
-      document.getElementById("side")?.remove();
-      side = null;
-    } else if (side) {
-      side.layout();
-      side.refresh();
     }
 
     // Si no hay isla, nadie más avisa de que la ventana está lista.

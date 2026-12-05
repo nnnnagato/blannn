@@ -1,5 +1,6 @@
 node_modules/
 dist/
+target/
 src-tauri/target/
 src-tauri/gen/
 *.log
@@ -8,5 +9,3 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-Claude outputs/
-iniciar-blannn.cmd

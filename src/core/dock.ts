@@ -45,6 +45,7 @@ export class Dock {
   private ah: AutoHide;
   private winTimer = 0;
   private popFor = "";
+  private justPinned = "";
 
   constructor(
     private root: HTMLElement,
@@ -79,6 +80,7 @@ export class Dock {
     this.offs.push(
       await on<RunningApp[]>("apps:update", (a) => {
         this.running = a;
+
         this.rebuild();
       }),
       await on("apps:icons-ready", () => void this.loadIcons()),
@@ -256,7 +258,7 @@ export class Dock {
     const el = h(
       "button",
       {
-        class: `dock-item${it.run ? " running" : ""}${it.run?.focused ? " focused" : ""}`,
+        class: `dock-item${it.run ? " running" : ""}${it.run?.focused ? " focused" : ""}${it.key === this.justPinned ? " pin-pop" : ""}`,
         type: "button",
         "data-exe": it.exe,
         "aria-label": it.name,
@@ -409,7 +411,8 @@ export class Dock {
   private pin(it: Item): void {
     const cur = this.host.config.value.dock.pinned;
     if (cur.some((p) => keyOf(p.path) === it.key)) return;
-    void this.setPinned([...cur, { name: it.name, path: it.exe, args: it.args }]);
+    this.justPinned = it.key; // el icono "salta" al reconstruir la barra, para que se vea que quedó anclado
+    void this.setPinned([...cur, { name: it.name, path: it.exe, args: it.args }]).finally(() => setTimeout(() => (this.justPinned = ""), 800));
   }
 
   private unpin(it: Item): void {
@@ -455,7 +458,7 @@ export class Dock {
     if (this.menu) return;
     const title = it.run?.title && it.run.title !== it.name ? it.run.title : "";
     const kids: Node[] = [h("b", {}, it.name)];
-    if (title) kids.push(h("span", {}, title.length > 44 ? `${title.slice(0, 43)}…` : title));
+    if (title) kids.push(h("span", {}, title.length > 30 ? `${title.slice(0, 29)}…` : title));
     this.tip.replaceChildren(...kids);
     const a = el.getBoundingClientRect();
     const rr = this.root.getBoundingClientRect();

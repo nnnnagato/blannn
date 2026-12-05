@@ -2,7 +2,7 @@ import type { ModuleDef } from "../core/module";
 import type { MediaInfo, MediaSnapshot } from "../core/types";
 import { fmtTime } from "../core/dom";
 import { dominantColor } from "../core/color";
-import { slider, glassButton } from "../ui/controls";
+import { slider, iconButton } from "../ui/controls";
 
 const EMPTY: MediaInfo = {
   active: false, title: "", artist: "", album: "", app: "", playing: false,
@@ -22,7 +22,10 @@ export const media: ModuleDef = {
   icon: "music",
   order: 10,
   core: false,
-  create({ call, on, h, icon, t, island, volume }) {
+  create({ call, on, h, icon, t, island }) {
+    let src: { exe: string; volume: number; muted: boolean } | null = null;
+    let volTimer = 0;
+    let volBusy = false;
     let info: MediaInfo = EMPTY;
     let thumb: string | null = null;
     let receivedAt = performance.now();
@@ -36,20 +39,30 @@ export const media: ModuleDef = {
     const art = h("div", { class: "art" }, artPh, artImg);
     const title = h("div", { class: "m-title" });
     const artist = h("div", { class: "m-artist" });
-    const chip = h("span", { class: "chip glass" });
+    const chip = h("span", { class: "chip" });
     const fill = h("div", { class: "tide-fill" });
     const bar = h("div", { class: "tide seek" }, fill);
     const cur = h("span", { class: "t-cur" }, "0:00");
     const dur = h("span", { class: "t-dur" }, "0:00");
-    const btnPrev = glassButton("prev", "Previous", () => void call("media_cmd", { cmd: "prev" }));
-    const btnPlay = glassButton("play", "Play / Pause", () => void call("media_cmd", { cmd: "play_pause" }), "big primary");
-    const btnNext = glassButton("next", "Next", () => void call("media_cmd", { cmd: "next" }));
-    const vIcon = glassButton("volume", t("volume.name"), () => void volume.toggleMute(), "small");
+    const btnPrev = iconButton("prev", "Previous", () => void call("media_cmd", { cmd: "prev" }));
+    const btnPlay = iconButton("play", "Play / Pause", () => void call("media_cmd", { cmd: "play_pause" }), "big primary");
+    const btnNext = iconButton("next", "Next", () => void call("media_cmd", { cmd: "next" }));
+    const vIcon = iconButton("volume", t("volume.name"), () => {
+      if (!src) return;
+      src = { ...src, muted: !src.muted };
+      paintVolume();
+      void call("mixer_set", { exe: src.exe, muted: src.muted }).catch(() => {});
+    }, "small");
     const vSl = slider({
-      value: volume.state.level,
-      label: t("volume.name"),
+      value: 0,
+      label: t("media.appvol"),
       hold: (on) => island.hold(on),
-      onInput: (v) => volume.setLevel(v),
+      onInput: (v) => {
+        if (!src) return;
+        src = { ...src, volume: v, muted: false };
+        paintVolume();
+        void call("mixer_set", { exe: src.exe, volume: v, muted: false }).catch(() => {});
+      },
       class: "sl-mini",
     });
     const emptyTitle = h("div", { class: "m-title" }, t("media.none"));
@@ -118,12 +131,38 @@ export const media: ModuleDef = {
       island.refresh();
     };
 
+    /** El volumen pertenece a la app que suena (Spotify, el navegador…), no al sistema. */
     const paintVolume = () => {
-      const s = volume.state;
-      vSl.set(s.muted ? 0 : s.level);
-      vIcon.replaceChildren(icon(s.muted || s.level === 0 ? "mute" : "volume", 18));
+      const ctl = panel.querySelector(".m-vol");
+      ctl?.classList.toggle("na", !src);
+      (vIcon as HTMLButtonElement).disabled = !src;
+      if (!src) {
+        vSl.set(0);
+        vIcon.replaceChildren(icon("volume", 18));
+        return;
+      }
+      vSl.set(src.muted ? 0 : src.volume);
+      vIcon.replaceChildren(icon(src.muted || src.volume === 0 ? "mute" : "volume", 18));
     };
-    const unsubVol = volume.subscribe(paintVolume);
+    const loadVolume = async () => {
+      if (volBusy || vSl.dragging || !info.active) return paintVolume();
+      volBusy = true;
+      try {
+        src = await call<{ exe: string; volume: number; muted: boolean } | null>("media_volume", { app: info.app });
+      } catch {
+        src = null;
+      } finally {
+        volBusy = false;
+      }
+      paintVolume();
+    };
+    const syncVolTimer = () => {
+      if (visible && info.active && !volTimer) volTimer = window.setInterval(() => void loadVolume(), 2000);
+      if ((!visible || !info.active) && volTimer) {
+        clearInterval(volTimer);
+        volTimer = 0;
+      }
+    };
     paintVolume();
 
     const setThumb = (t: string | null) => {
@@ -156,7 +195,10 @@ export const media: ModuleDef = {
 
     const offs: Array<() => void> = [];
     void on<MediaInfo>("media:info", (i) => {
+      const appChanged = i.app !== info.app;
       info = i;
+      if (appChanged && visible) void loadVolume();
+      syncVolTimer();
       receivedAt = performance.now();
       paint();
     }).then((f) => offs.push(f));
@@ -178,20 +220,22 @@ export const media: ModuleDef = {
       priority: () => 0, // la vista de reposo (Home) ya muestra barras y carátula
       onShow() {
         visible = true;
-        void volume.refresh();
+        void loadVolume();
+        syncVolTimer();
         paintProgress();
         syncTick();
         paintTint();
       },
       onHide() {
         visible = false;
+        syncVolTimer();
         syncTick();
         paintTint();
       },
       dispose() {
         offs.forEach((f) => f());
-        unsubVol();
         clearInterval(tick);
+        clearInterval(volTimer);
       },
     };
   },

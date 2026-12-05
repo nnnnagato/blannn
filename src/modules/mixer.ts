@@ -1,5 +1,9 @@
 import type { ModuleDef } from "../core/module";
 import { slider } from "../ui/controls";
+import { registerIcon } from "../core/dom";
+
+registerIcon("mixer", '<path d="M6 4v16M12 4v16M18 4v16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="14" r="2.4"/><circle cx="12" cy="8" r="2.4"/><circle cx="18" cy="15.6" r="2.4"/>');
+registerIcon("chev", '<path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>');
 
 interface MixApp {
   exe: string;
@@ -19,9 +23,7 @@ export const mixer: ModuleDef = {
   name: { es: "Mezclador", en: "Mixer" },
   icon: "mixer",
   order: 26,
-  create({ h, icon, registerIcon, call, island, t }) {
-    registerIcon("mixer", '<path d="M6 4v16M12 4v16M18 4v16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="14" r="2.4"/><circle cx="12" cy="8" r="2.4"/><circle cx="18" cy="15.6" r="2.4"/>');
-    registerIcon("chev", '<path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>');
+  create({ h, icon, call, island, t }) {
     const list = h("div", { class: "mx-list" });
     const empty = h("div", { class: "mx-empty on" }, t("mixer.empty"));
 

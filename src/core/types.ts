@@ -19,51 +19,21 @@ export interface VolumeState {
   level: number;
   muted: boolean;
 }
-export type ClaudeStatus = "idle" | "working" | "attention";
-export interface ClaudeUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheCreation: number;
-  /** Tokens que ocupa el contexto ahora. */
-  context: number;
-  model: string | null;
-  messages: number;
-}
-export interface ClaudeSession {
-  id: string;
-  project: string;
-  cwd: string;
-  status: ClaudeStatus;
-  tool: string | null;
-  detail: string | null;
-  message: string | null;
-  since_ms: number;
-  updated_ms: number;
-  usage: ClaudeUsage;
-}
-/** Límites de la cuenta (ventana de 5 h y semanal). `resetsAt` en segundos epoch. */
-export interface ClaudeLimit {
-  pct: number;
-  resetsAt: number | null;
-}
-export interface ClaudeLimits {
-  fiveHour: ClaudeLimit | null;
-  sevenDay: ClaudeLimit | null;
-}
-export interface ClaudeInfo {
-  running: boolean;
-  port: number;
-  error: string | null;
-  hooks_installed: boolean;
-}
-
 export interface PinnedApp {
   name: string;
   path: string;
   args: string;
 }
+export interface IslandPlace {
+  edge: "top" | "left" | "right";
+  align: "center" | "left" | "right";
+  offset_x: number;
+  side_pos: number;
+}
 export interface IslandCfg {
+  /** Con esto activo todos los monitores usan la misma posición; si no, cada uno tiene la suya. */
+  sync_monitors: boolean;
+  per_monitor: Record<string, IslandPlace>;
   enabled: boolean;
   monitors: string[];
   align: "center" | "left" | "right";
@@ -85,13 +55,6 @@ export interface DockCfg {
   auto_hide: boolean;
   pinned: PinnedApp[];
 }
-export interface SideCfg {
-  enabled: boolean;
-  monitors: string[];
-  edge: "left" | "right";
-  view: "both" | "session" | "tokens";
-  context_window: number;
-}
 export interface AppConfig {
   autostart: boolean;
   hover_expand: boolean;
@@ -99,17 +62,15 @@ export interface AppConfig {
   top_margin: number;
   accent: string;
   language: "auto" | "es" | "en";
-  glass: "high" | "low";
   theme: "auto" | "light" | "dark";
   time_format: "12" | "24";
   reduce_motion: boolean;
-  weather: { name: string; lat: number; lon: number; unit: "c" | "f" };
   hide_on_fullscreen: boolean;
   disabled_modules: string[];
-  claude_port: number;
+  /** Orden de las pestañas de la isla (ids de módulo). */
+  module_order: string[];
   island: IslandCfg;
   dock: DockCfg;
-  side: SideCfg;
 }
 export type ConfigPatch = { [K in keyof AppConfig]?: AppConfig[K] extends object ? Partial<AppConfig[K]> : AppConfig[K] };
 

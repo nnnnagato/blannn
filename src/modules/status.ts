@@ -1,5 +1,8 @@
 import type { ModuleDef } from "../core/module";
-import { fetchWeather, describe, type WeatherNow } from "../core/weather";
+import { registerIcon } from "../core/dom";
+
+registerIcon("gauge", '<path d="M4.6 17.4a8.4 8.4 0 1 1 14.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.4l3.4-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.6"/>');
+registerIcon("bolt", '<path d="M13.4 3.4L6.2 13.2h4.6l-.8 7.4 7.4-9.8h-4.6z"/>');
 
 interface Stats {
   cpu: number;
@@ -12,20 +15,10 @@ export const status: ModuleDef = {
   name: { es: "Estado", en: "Status" },
   icon: "gauge",
   order: 45,
-  create({ h, icon, registerIcon, call, config, island, lang, t }) {
-    registerIcon("gauge", '<path d="M4.6 17.4a8.4 8.4 0 1 1 14.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.4l3.4-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.6" r="1.6"/>');
-    registerIcon("bolt", '<path d="M13.4 3.4L6.2 13.2h4.6l-.8 7.4 7.4-9.8h-4.6z"/>');
-    registerIcon("sun", '<circle cx="12" cy="12" r="4.2"/><path d="M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
-    registerIcon("cloud", '<path d="M7.4 18.2h9.2a4 4 0 0 0 .5-8 5.6 5.6 0 0 0-10.7 1.6 3.3 3.3 0 0 0 1 6.4z"/>');
-    registerIcon("rain", '<path d="M7.4 14.6h9.2a3.6 3.6 0 0 0 .5-7.2 5.4 5.4 0 0 0-10.3 1.5 3 3 0 0 0 .6 5.7z"/><path d="M8.6 17.4l-.8 2.4M12.4 17.4l-.8 2.4M16.2 17.4l-.8 2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>');
+  create({ h, icon, call, config, island, lang }) {
 
     const time = h("div", { class: "st-time" });
     const date = h("div", { class: "st-date" });
-    const wIcon = h("span", { class: "st-wico" });
-    const wTemp = h("span", { class: "st-wtemp" });
-    const wText = h("span", { class: "st-wtext" });
-    const setBtn = h("button", { class: "st-cfg", type: "button", onClick: () => void call("open_settings").catch(() => {}) }, t("status.setcity"));
-    const weather = h("div", { class: "st-weather" }, wIcon, h("div", { class: "st-wcol" }, wTemp, wText), setBtn);
 
     const meter = (label: string) => {
       const fill = h("div", { class: "tide-fill" });
@@ -40,7 +33,7 @@ export const status: ModuleDef = {
     const bat = h("div", { class: "st-meter" }, h("span", { class: "st-ml" }, icon("bolt", 13)), batBar, batVal);
     bat.style.display = "none";
 
-    const panel = h("div", { class: "status" }, h("div", { class: "st-left" }, time, date, weather), h("div", { class: "st-right" }, cpu.el, ram.el, bat));
+    const panel = h("div", { class: "status" }, h("div", { class: "st-left" }, time, date), h("div", { class: "st-right" }, cpu.el, ram.el, bat));
 
     const paintTime = () => {
       const d = new Date();
@@ -76,32 +69,8 @@ export const status: ModuleDef = {
       }
     };
 
-    let wTimer = 0;
-    const loadWeather = async () => {
-      const w = config.value.weather;
-      const has = !!w && w.name !== "";
-      setBtn.style.display = has ? "none" : "";
-      wIcon.replaceChildren();
-      if (!has) {
-        wTemp.textContent = "";
-        wText.textContent = t("status.nocity");
-        return;
-      }
-      try {
-        const n: WeatherNow = await fetchWeather(w.lat, w.lon, w.unit);
-        const d = describe(n.code, lang() === "es");
-        wIcon.replaceChildren(icon(d.icon, 26));
-        wTemp.textContent = `${Math.round(n.temp)}°${w.unit === "f" ? "F" : "C"}`;
-        wText.textContent = `${w.name} · ${d.text}`;
-      } catch {
-        wTemp.textContent = "";
-        wText.textContent = t("status.noweather");
-      }
-    };
-
     const unsub = config.subscribe(() => {
       paintTime();
-      void loadWeather();
     });
     paintTime();
 
@@ -111,24 +80,20 @@ export const status: ModuleDef = {
       onShow() {
         visible = true;
         paintTime();
-        void loadWeather();
         void tickStats();
         statsTimer = window.setInterval(() => void tickStats(), 2000);
         clockTimer = window.setInterval(paintTime, 15_000);
-        wTimer = window.setInterval(() => void loadWeather(), 15 * 60_000);
         island.refresh();
       },
       onHide() {
         visible = false;
         clearInterval(statsTimer);
         clearInterval(clockTimer);
-        clearInterval(wTimer);
       },
       dispose() {
         unsub();
         clearInterval(statsTimer);
         clearInterval(clockTimer);
-        clearInterval(wTimer);
       },
     };
   },

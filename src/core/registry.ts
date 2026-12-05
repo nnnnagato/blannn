@@ -3,21 +3,21 @@ import type { ModuleDef } from "./module";
 import type { UserModuleSource } from "./types";
 import { clock } from "../modules/clock";
 import { calendar } from "../modules/calendar";
-import { volume } from "../modules/volume";
 import { media } from "../modules/media";
-import { claude } from "../modules/claude";
 import { settings } from "../modules/settings";
 import { status } from "../modules/status";
 import { control } from "../modules/control";
 import { mixer } from "../modules/mixer";
-import { devices } from "../modules/devices";
+import { apps } from "../modules/apps";
+import { launcher } from "../modules/launcher";
+import { clipboard } from "../modules/clipboard";
 
 /**
  * Módulos incluidos. Para añadir uno nuevo: crea `src/modules/mi-modulo.ts`,
  * expórtalo aquí y listo. (Los módulos de usuario no necesitan recompilar:
  * ver docs/MODULES.md.)
  */
-export const builtinModules: ModuleDef[] = [media, volume, control, mixer, devices, claude, calendar, clock, status, settings];
+export const builtinModules: ModuleDef[] = [media, launcher, clipboard, control, mixer, apps, calendar, clock, status, settings];
 
 let loaded: ModuleDef[] = [...builtinModules];
 

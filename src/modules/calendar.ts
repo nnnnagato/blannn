@@ -4,7 +4,7 @@ const PRESETS = [5, 15, 25, 50];
 const pad = (n: number) => String(n).padStart(2, "0");
 const fmt = (s: number) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 
-/** Calendario mensual + temporizador Pomodoro (estilo Bloom). */
+/** Calendario mensual + temporizador Pomodoro. */
 export const calendar: ModuleDef = {
   id: "calendar",
   name: { es: "Calendario", en: "Calendar" },
