@@ -19,7 +19,8 @@ export class Home {
   readonly el: HTMLElement;
   private time = h("span", { class: "hm-time" });
   private art = h("img", { class: "hm-art", alt: "", draggable: false });
-  private logo = emblem(22);
+  private logo = emblem(22, { color: "#fff" });
+  private track = "";
   private slot = h("span", { class: "hm-slot" }, this.logo.el, this.art);
   private timer = 0;
   private offs: Array<() => void> = [];
@@ -60,6 +61,10 @@ export class Home {
 
   private setInfo(i: MediaInfo): void {
     this.playing = !!(i.active && i.playing);
+    const key = i.active ? `${i.title}|${i.artist}` : "";
+    if (key && key !== this.track && this.track) this.logo.setState("done");
+    else this.logo.setState(this.playing ? "search" : "idle");
+    this.track = key;
     this.el.classList.toggle("playing", this.playing);
     this.syncLoop();
   }

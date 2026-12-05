@@ -1,82 +1,65 @@
-/* Tokens y material. Minimalismo estilo Apple con pasteles suaves.
-   Tema: html[data-theme="light" | "dark"] (el modo "auto" sigue a Windows). */
+/* Tokens y base. Todo lo que flota sobre el escritorio (isla, barra) es negro; el tema claro/oscuro
+   solo afecta a Ajustes. Tema: html[data-theme="light" | "dark"] ("auto" sigue a Windows). */
 :root {
   --accent: #e8c5e5;
   --accent-rgb: 232, 197, 229;
   --on-accent: #17131a;
-  --claude-rgb: 226, 140, 108;
-  /* Paleta pastel (anillos, puntos, etiquetas). */
-  --p-lav: 181, 178, 255;
-  --p-mint: 159, 227, 200;
-  --p-peach: 255, 191, 163;
-  --p-sky: 159, 208, 255;
-  --p-rose: 255, 179, 209;
-  --p-butter: 255, 226, 154;
 
-  --font: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Syne Variable", "Syne", "Inter Variable", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Consolas, monospace;
-  /* Anillos de uso (como en la referencia): naranja Claude, verde, amarillo. */
-  --r-orange: 236, 98, 52;
-  --r-green: 52, 211, 153;
-  --r-yellow: 250, 204, 21;
-  --r-red: 248, 90, 90;
+  /* Colores de estado (semáforo). */
+  --ok: 52, 199, 89;
+  --warn: 255, 159, 10;
+  --bad: 255, 69, 58;
+
+  --font: "SF Pro Text", "SF Pro Display", "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  /* Radios (esquinas continuas: se usan siempre estos, nunca valores sueltos). */
+  --r-xs: 8px;
+  --r-sm: 11px;
+  --r-md: 15px;
+  --r-lg: 22px;
+
   /* Resorte real (oscilador amortiguado, ~8 % de rebote) como curva CSS. */
   --spring: linear(0, 0.0456, 0.1577, 0.3048, 0.4626, 0.6143, 0.7488, 0.8603, 0.9469, 1.0094, 1.0505, 1.0737, 1.0829, 1.082, 1.0744, 1.0629, 1.0499, 1.0369, 1.025, 1.0149, 1.0069, 1.001, 0.9969, 0.9944, 0.9933, 0.993, 0.9935, 0.9944, 0.9954, 0.9965, 0.9976, 0.9985, 0.9992, 0.9998, 1);
-  /* Resorte más contenido (sin rebote visible) para tamaños. */
+  /* Resorte contenido (sin rebote visible) para tamaños. */
   --spring-soft: linear(0, 0.0687, 0.2377, 0.4311, 0.6143, 0.7677, 0.8838, 0.9654, 1.0187, 1.0498, 1.0646, 1.0684, 1.0651, 1.0583, 1.0497, 1.0408, 1.0325, 1.0252, 1.0192, 1.0143, 1.0105, 1.0076, 1.0054, 1.0038, 1.0026, 1.0017, 1.0011, 1.0007, 1.0004, 1.0002, 1);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Entrada con pequeño rebote y salida limpia (isla y barra al aparecer/esconderse). */
+  /* Entrada con un pequeño rebote y salida limpia. */
   --rise: cubic-bezier(0.22, 1.16, 0.36, 1);
   --fall: cubic-bezier(0.55, 0, 0.35, 1);
 
-  /* Claro (por defecto). */
+  /* Claro (solo Ajustes y la web de desarrollo). */
   --surface: #fbfbfd;
-  --surface-2: #f2f2f7;
   --ink: #1d1d1f;
   --ink-2: rgba(29, 29, 31, 0.62);
   --ink-3: rgba(29, 29, 31, 0.38);
   --hair: rgba(0, 0, 0, 0.07);
   --fill: rgba(0, 0, 0, 0.05);
   --fill-2: rgba(0, 0, 0, 0.09);
-  --glass-bg: rgba(255, 255, 255, 0.62);
-  --glass-edge: rgba(255, 255, 255, 0.9);
-  --glass-shadow: rgba(40, 40, 70, 0.16);
-  --shadow: 0 10px 28px -8px rgba(40, 40, 70, 0.28), 0 2px 8px rgba(40, 40, 70, 0.1);
   --track: rgba(0, 0, 0, 0.09);
   color-scheme: light;
 }
 html[data-theme="dark"] {
-  --accent-glow: 0.3;
   --surface: #1c1c20;
-  --surface-2: #26262b;
   --ink: #f5f5f7;
   --ink-2: rgba(245, 245, 247, 0.64);
   --ink-3: rgba(245, 245, 247, 0.4);
   --hair: rgba(255, 255, 255, 0.09);
   --fill: rgba(255, 255, 255, 0.07);
   --fill-2: rgba(255, 255, 255, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.1);
-  --glass-edge: rgba(255, 255, 255, 0.28);
-  --glass-shadow: rgba(0, 0, 0, 0.4);
-  --shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
   --track: rgba(255, 255, 255, 0.13);
   color-scheme: dark;
 }
 
-/* ───────── Estilo Bloom: todo lo que flota sobre el escritorio es negro, siempre ─────────
-   (el tema claro/oscuro solo afecta a lo que no es overlay). */
+/* Superficies flotantes: siempre negras. */
 #stage {
   --surface: #000;
-  --surface-2: #121214;
   --ink: #fff;
   --ink-2: rgba(255, 255, 255, 0.66);
   --ink-3: rgba(255, 255, 255, 0.4);
   --hair: rgba(255, 255, 255, 0.09);
-  --fill: rgba(255, 255, 255, 0.08);
-  --fill-2: rgba(255, 255, 255, 0.14);
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-2: rgba(255, 255, 255, 0.12);
   --track: rgba(255, 255, 255, 0.14);
-  --shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.45);
   color: var(--ink);
   color-scheme: dark;
 }
@@ -91,10 +74,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; outline: none; }
-button:focus-visible { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.9); }
+button:focus-visible { outline: 2px solid rgba(var(--accent-rgb), 0.9); outline-offset: 2px; }
+input { font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
 img { display: block; -webkit-user-drag: none; }
 
-/* Solo en el navegador (npm run dev:web): fondo con colores para ver el cristal. */
+/* Solo en el navegador (npm run dev:web): fondo con colores para ver la interfaz. */
 body.dev {
   background:
     radial-gradient(circle at 18% 32%, #ffc8b0 0, transparent 38%),
@@ -108,34 +92,10 @@ html[data-theme="dark"] body.dev {
     radial-gradient(circle at 60% 90%, #4c3a7a 0, transparent 40%), #14151c;
 }
 
-/* ───────── Material: cristal ─────────
-   Base translúcida + borde de luz. `.lens` (glass.ts) añade refracción. */
-.glass {
-  position: relative;
-  background: var(--glass-bg);
-  box-shadow:
-    inset 0 0 0 1px var(--hair),
-    inset 0 1px 0 var(--glass-edge),
-    0 3px 10px -3px var(--glass-shadow);
-}
-.lens {
-  -webkit-backdrop-filter: var(--lens-filter, blur(8px) saturate(1.5));
-  backdrop-filter: var(--lens-filter, blur(8px) saturate(1.5));
-}
-.lens::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--lens-rim, none) center / 100% 100% no-repeat;
-  opacity: 0.85;
-  pointer-events: none;
-}
-html[data-glass="low"] .lens { -webkit-backdrop-filter: none; backdrop-filter: none; }
-
-.scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; }
+/* Listas con desplazamiento: barra fina y desvanecido inferior. */
+.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; }
 .scroll::-webkit-scrollbar { width: 6px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--fill-2); border-radius: 99px; }
 
-/* Solo si el usuario lo pide en Ajustes: Windows suele reportar "reducir movimiento" aunque no se quiera. */
+/* Solo si el usuario lo pide en Ajustes (Windows suele reportar "reducir movimiento" aunque no se quiera). */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }

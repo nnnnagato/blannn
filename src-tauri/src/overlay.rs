@@ -90,7 +90,6 @@ pub fn wanted(cfg: &Config, id: &str) -> bool {
     let sel = |list: &[String]| list.is_empty() || list.iter().any(|m| m == id);
     (cfg.island.enabled && sel(&cfg.island.monitors))
         || (cfg.dock.enabled && (cfg.dock.replace_taskbar || sel(&cfg.dock.monitors)))
-        || (cfg.side.enabled && sel(&cfg.side.monitors))
 }
 
 /// Qué hacer con el cursor en `cursor` (px físicos de pantalla):
@@ -435,6 +434,73 @@ pub fn set_captured(app: &AppHandle, label: &str, on: bool) {
     let mut g = lock(&state.0);
     if let Some(o) = g.list.iter_mut().find(|o| o.label == label) {
         o.captured = on;
+    }
+}
+
+/// Da o quita el foco de teclado a una ventana de blannn.
+///
+/// Las ventanas nacen sin foco (`focusable: false`) para no robárselo a lo que el usuario esté haciendo,
+/// pero un campo de texto necesita que Windows las active. Se activan solo mientras se escribe y vuelven a
+/// ser "no activables" al terminar.
+pub fn text_focus(window: &tauri::WebviewWindow, on: bool) {
+    if !on {
+        #[cfg(windows)]
+        give_back(window);
+        let _ = window.set_focusable(false);
+        return;
+    }
+    let _ = window.set_focusable(true);
+    let _ = window.set_focus();
+    #[cfg(windows)]
+    force_foreground(window);
+    // El foco de la ventana no basta: hay que dárselo también al contenido web para que reciba las teclas.
+    let _ = tauri::Webview::set_focus(window.as_ref());
+}
+
+/// Ventana que tenía el foco antes de empezar a escribir (para devolvérselo al terminar).
+#[cfg(windows)]
+static PREV_FOREGROUND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// `SetForegroundWindow` solo funciona si el proceso tiene "derecho" a tomar el primer plano; adjuntar la cola de
+/// entrada al hilo que lo tiene es el truco habitual para conseguirlo tras un clic del usuario.
+#[cfg(windows)]
+fn force_foreground(window: &tauri::WebviewWindow) {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
+    let Ok(hwnd) = window.hwnd() else { return };
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg == hwnd {
+            return;
+        }
+        PREV_FOREGROUND.store(fg.0 as isize, Ordering::Relaxed);
+        let me = GetCurrentThreadId();
+        let other = GetWindowThreadProcessId(fg, None);
+        let attach = other != 0 && other != me && AttachThreadInput(me, other, true).as_bool();
+        let _ = SetForegroundWindow(hwnd);
+        if attach {
+            let _ = AttachThreadInput(me, other, false);
+        }
+    }
+}
+
+/// Al terminar de escribir, el foco vuelve a la app que lo tenía (si blannn aún lo conserva).
+#[cfg(windows)]
+fn give_back(window: &tauri::WebviewWindow) {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindow, SetForegroundWindow};
+    let prev = PREV_FOREGROUND.swap(0, Ordering::Relaxed);
+    let Ok(me) = window.hwnd() else { return };
+    if prev == 0 {
+        return;
+    }
+    unsafe {
+        let prev = HWND(prev as *mut core::ffi::c_void);
+        if GetForegroundWindow() == me && IsWindow(Some(prev)).as_bool() {
+            let _ = SetForegroundWindow(prev);
+        }
     }
 }
 
@@ -849,13 +915,11 @@ mod tests {
         let mut c = Config::default();
         c.island.monitors = vec!["A".into()];
         c.dock.enabled = false;
-        c.side.enabled = false;
         assert!(wanted(&c, "A"));
         assert!(!wanted(&c, "B"));
-        c.side.enabled = true; // sin lista = todos
+        c.island.monitors.clear(); // sin lista = todos
         assert!(wanted(&c, "B"));
         c.island.enabled = false;
-        c.side.enabled = false;
         assert!(!wanted(&c, "A"));
     }
 }

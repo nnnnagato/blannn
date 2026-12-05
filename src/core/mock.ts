@@ -3,7 +3,7 @@
  *   npm run dev:web   →   http://localhost:1420
  * Solo se carga en desarrollo y fuera de Tauri.
  */
-import type { AppConfig, ClaudeSession, MediaInfo, RunningApp } from "./types";
+import type { AppConfig, MediaInfo, RunningApp } from "./types";
 
 type Cb = (p: never) => void;
 const listeners = new Map<string, Set<Cb>>();
@@ -29,13 +29,11 @@ const tracks = [
 let ti = 0;
 let media: MediaInfo = { active: true, ...tracks[0], playing: true, canPrev: true, canNext: true, canSeek: true, positionMs: 61000 };
 let vol = { level: 0.46, muted: false };
-let hooks = false;
-let sessions: ClaudeSession[] = [];
-let cfg: AppConfig & { claude_token?: string } = {
+let cfg: AppConfig = {
   autostart: false, hover_expand: true, wheel_volume: true, top_margin: 0,
-  accent: "#e8c5e5", language: "auto", glass: "high", theme: "light", time_format: "12", reduce_motion: false, weather: { name: "Antofagasta", lat: -23.65, lon: -70.4, unit: "c" }, hide_on_fullscreen: true,
-  disabled_modules: [], claude_port: 47821,
-  island: { enabled: true, monitors: [], align: "center", offset_x: 0, expand_delay_ms: 450, click_through: true, notch: true, auto_hide: false, edge: "top", side_pos: 0.3 },
+  accent: "#e8c5e5", language: "auto", theme: "light", time_format: "12", reduce_motion: false, hide_on_fullscreen: true,
+  disabled_modules: [], module_order: [],
+  island: { sync_monitors: false, per_monitor: {}, enabled: true, monitors: [], align: "center", offset_x: 0, expand_delay_ms: 450, click_through: true, notch: true, auto_hide: false, edge: "top", side_pos: 0.3 },
   dock: {
     enabled: true, monitors: [], magnify: true, show_running: true, replace_taskbar: true, reserve: false, auto_hide: true,
     pinned: [
@@ -44,7 +42,6 @@ let cfg: AppConfig & { claude_token?: string } = {
       { name: "Code", path: "C:\\Apps\\code.exe", args: "" },
     ],
   },
-  side: { enabled: true, monitors: [], edge: "right", view: "both", context_window: 200000 },
 };
 let running: RunningApp[] = [
   { exe: "C:\\Apps\\brave.exe", name: "brave", title: "Nueva pestaña - Brave", hwnd: 1, count: 2, focused: true, windows: [{ hwnd: 1, title: "Nueva pestaña - Brave" }, { hwnd: 11, title: "Claude - Brave" }] },
@@ -60,15 +57,21 @@ const mixerApps = [
   { exe: "C:\\Apps\\discord.exe", name: "discord", volume: 0.3, muted: true },
 ];
 
+let bgApps = [
+  { exe: "C:\\Apps\\spotify.exe", name: "Spotify", procs: 6, visible: false, memMb: 412 },
+  { exe: "C:\\Apps\\discord.exe", name: "Discord", procs: 7, visible: false, memMb: 538 },
+  { exe: "C:\\Apps\\brave.exe", name: "brave", procs: 14, visible: true, memMb: 1260 },
+];
+
+const clips = [
+  { id: 3, text: "npm run tauri build -- --bundles nsis", pinned: true },
+  { id: 2, text: "https://github.com/nnnagato/blannn/releases", pinned: false },
+  { id: 1, text: "Reunión con el equipo a las 16:00, sala 2", pinned: false },
+];
 let outs = [
   { id: "a", name: "Altavoces (Realtek Audio)", default: true },
   { id: "b", name: "Monitor LG (HDMI)", default: false },
   { id: "c", name: "Auriculares (WH-1000XM5)", default: false },
-];
-const wireless = [
-  { id: "1", name: "WH-1000XM5", kind: "audio", battery: 82, connected: true },
-  { id: "2", name: "MX Master 3S", kind: "mouse", battery: 18, connected: true },
-  { id: "3", name: "Keychron K3", kind: "keyboard", battery: 55, connected: false },
 ];
 
 const pushMedia = () => {
@@ -76,7 +79,6 @@ const pushMedia = () => {
   emit("media:thumb", tracks[ti].art);
 };
 setInterval(() => emit("audio:level", media.playing ? 0.25 + Math.random() * 0.6 : 0), 90);
-const pushClaude = () => emit("claude:update", sessions);
 
 const userModule = `
 export default {
@@ -126,10 +128,8 @@ export async function mockCall<T>(cmd: string, args: Record<string, unknown> = {
       case "volume_get": return vol;
       case "volume_set": vol = { level: Number(args.level), muted: false }; return vol;
       case "volume_mute": vol = { ...vol, muted: Boolean(args.muted) }; return vol;
-      case "claude_info": return { running: true, port: 47821, error: null, hooks_installed: hooks };
-      case "claude_sessions": return sessions;
-      case "claude_limits": return { fiveHour: { pct: 73, resetsAt: Math.floor(Date.now() / 1000) + 51 * 60 }, sevenDay: { pct: 7, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400 } };
       case "start_menu": return null;
+      case "text_focus": return null;
       case "ui_log": return null;
       case "open_url": return null;
       case "sys_stats": return { cpu: 0.2 + Math.random() * 0.4, ram: 0.58, battery: null };
@@ -138,45 +138,34 @@ export async function mockCall<T>(cmd: string, args: Record<string, unknown> = {
       case "brightness_get": return brightnessPct;
       case "brightness_set": brightnessPct = (args as { percent: number }).percent; return true;
       case "mixer_list": return mixerApps;
+      case "media_volume": return mixerApps[1];
+      case "bg_apps": return bgApps;
+      case "bg_app_close": bgApps = bgApps.filter((x) => x.exe !== (args as { exe: string }).exe); return 1;
       case "mixer_set": {
         const a = args as { exe: string; volume?: number; muted?: boolean };
         const m = mixerApps.find((x) => x.exe === a.exe);
         if (m) { if (a.volume !== undefined) m.volume = a.volume; if (a.muted !== undefined) m.muted = a.muted; }
         return null;
       }
+      case "launcher_search": {
+        const all = ["Visual Studio Code", "Spotify", "Discord", "Brave", "Bloc de notas", "Calculadora"];
+        const q = String((args as { query: string }).query).toLowerCase();
+        return all.filter((n) => n.toLowerCase().includes(q)).map((n) => ({ name: n, path: `C:\Apps\${n}.exe`, lnk: `C:\Menu\${n}.lnk` }));
+      }
+      case "launcher_launch": return null;
+      case "clipboard_list": return clips;
+      case "clipboard_use": case "clipboard_pin": case "clipboard_remove": case "clipboard_clear": return null;
       case "audio_outputs": return outs;
       case "audio_set_output": outs = outs.map((o) => ({ ...o, default: o.id === (args as { id: string }).id })); return null;
-      case "wireless_devices": return wireless;
       case "open_settings": emit("blannn:open-settings", null); return null;
-      case "claude_install_hooks": hooks = true; return "C:\\Users\\tú\\.claude\\settings.json";
-      case "claude_remove_hooks": hooks = false; return 8;
       default: throw new Error(`mock: comando no implementado: ${cmd}`);
     }
   })();
   return r as T;
 }
 
-// Utilidades para probar a mano desde la consola: __blannnMock.claude("working")
-const now = () => Date.now();
+// Utilidades para probar a mano desde la consola: __blannnMock.media({ playing: false })
 (window as unknown as Record<string, unknown>).__blannnMock = {
-  claude(status: "idle" | "working" | "attention" | "none") {
-    sessions =
-      status === "none"
-        ? []
-        : [
-            {
-              id: "s1", project: "blannn", cwd: "C:\\proyectos\\blannn", status,
-              tool: status === "working" ? "Bash" : null,
-              detail: status === "working" ? "npm run build:web" : null,
-              message: status === "attention" ? "Claude necesita permiso para ejecutar Bash" : null,
-              since_ms: now() - 83000, updated_ms: now(),
-              usage: { input: 1240, output: 18200, cacheRead: 842000, cacheCreation: 61000, context: 96400, model: "claude-sonnet-5-5", messages: 42 },
-            },
-            { id: "s2", project: "api-gateway", cwd: "", status: "idle", tool: null, detail: null, message: null, since_ms: now() - 600000, updated_ms: now() - 30000,
-              usage: { input: 310, output: 4100, cacheRead: 120000, cacheCreation: 9000, context: 152000, model: "claude-opus-5-5", messages: 11 } },
-          ];
-    pushClaude();
-  },
   media(p: Partial<MediaInfo>) { media = { ...media, ...p }; pushMedia(); },
   emit,
 };

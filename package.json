@@ -1,10 +1,9 @@
 {
   "name": "blannn",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "blannn — isla dinámica modular y ligera para Windows 10/11",
-  "license": "MIT",
   "scripts": {
     "dev": "tauri dev",
     "dev:web": "vite",

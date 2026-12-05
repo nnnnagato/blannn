@@ -6,9 +6,9 @@ export interface Slider {
   readonly dragging: boolean;
 }
 
-const THUMB = 24;
+const THUMB = 20;
 
-/** Deslizador "líquido": el pulgar de cristal se estira al sujetarlo. */
+/** Deslizador: el pulgar crece al sujetarlo. */
 export function slider(opts: {
   value: number;
   onInput: (v: number) => void;
@@ -18,7 +18,7 @@ export function slider(opts: {
   class?: string;
 }): Slider {
   const fill = h("div", { class: "sl-fill" });
-  const thumb = h("div", { class: "sl-thumb glass" });
+  const thumb = h("div", { class: "sl-thumb" });
   const el = h("div", { class: `sl ${opts.class ?? ""}`, role: "slider", "aria-label": opts.label, tabindex: -1 }, h("div", { class: "sl-track" }, fill), thumb);
   let dragging = false;
   let value = clamp(opts.value, 0, 1);
@@ -68,9 +68,10 @@ export function slider(opts: {
 }
 
 /** Interruptor tipo "tinta": la perilla se estira al pulsar. */
-export function toggle(value: boolean, onChange: (v: boolean) => void): { el: HTMLButtonElement; set(v: boolean): void } {
-  const el = h("button", { class: "tg", role: "switch", "aria-checked": String(value), type: "button" }, h("span", { class: "tg-knob glass" }));
+export function toggle(value: boolean, onChange: (v: boolean) => void, disabled = false): { el: HTMLButtonElement; set(v: boolean): void } {
+  const el = h("button", { class: "tg", role: "switch", "aria-checked": String(value), type: "button" }, h("span", { class: "tg-knob" }));
   let on = value;
+  el.disabled = disabled;
   const paint = () => {
     el.classList.toggle("on", on);
     el.setAttribute("aria-checked", String(on));
@@ -92,7 +93,7 @@ export function toggle(value: boolean, onChange: (v: boolean) => void): { el: HT
   };
 }
 
-/** Control segmentado con indicador de cristal. */
+/** Control segmentado: el indicador es una píldora que se desliza con resorte. */
 export function segmented<T extends string>(
   options: { value: T; label: string }[],
   value: T,
@@ -101,14 +102,32 @@ export function segmented<T extends string>(
   const buttons = options.map((o) =>
     h("button", { class: "seg-btn", type: "button", "data-v": o.value, onClick: () => onChange(o.value) }, o.label),
   );
-  const el = h("div", { class: "seg glass" }, ...buttons);
-  const set = (v: T) => buttons.forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  const ind = h("span", { class: "seg-ind" });
+  const el = h("div", { class: "seg" }, ind, ...buttons);
+  let first = true;
+  const place = () => {
+    const b = buttons.find((x) => x.classList.contains("on"));
+    if (!b || !b.offsetWidth) return;
+    ind.style.transition = first ? "none" : "";
+    ind.style.width = `${b.offsetWidth}px`;
+    ind.style.transform = `translateX(${b.offsetLeft}px)`;
+    first = false;
+  };
+  const set = (v: T) => {
+    buttons.forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+    place();
+  };
   set(value);
+  // La primera medida requiere que el control ya esté en el documento.
+  requestAnimationFrame(() => {
+    first = true;
+    place();
+  });
   return { el, set };
 }
 
-export function glassButton(name: string, label: string, onClick: () => void, extra = ""): HTMLButtonElement {
-  return h("button", { class: `gbtn glass ${extra}`, type: "button", "aria-label": label, title: label, onClick }, icon(name, 20));
+export function iconButton(name: string, label: string, onClick: () => void, extra = ""): HTMLButtonElement {
+  return h("button", { class: `gbtn ${extra}`, type: "button", "aria-label": label, title: label, onClick }, icon(name, 20));
 }
 
 /** Selector numérico con − y +. */

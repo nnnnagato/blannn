@@ -10,9 +10,9 @@ mod audio;
 mod audio;
 mod apps;
 mod autostart;
-mod claude_hooks;
-mod claude_server;
-mod claude_state;
+mod bgapps;
+mod clipboard;
+mod launcher;
 mod config;
 mod devices;
 #[cfg(windows)]
@@ -25,7 +25,6 @@ mod mem;
 mod overlay;
 mod shell;
 mod sysctl;
-mod usage;
 
 use media_model::{Cmd, Event, MediaInfo};
 
@@ -47,12 +46,6 @@ struct MediaCache {
     thumb: Option<String>,
 }
 
-#[derive(Default)]
-struct ClaudeStatus {
-    server: Option<claude_server::ClaudeServer>,
-    error: Option<String>,
-}
-
 pub struct AppState {
     config: Mutex<Config>,
     config_path: PathBuf,
@@ -60,7 +53,6 @@ pub struct AppState {
     apps_last: Mutex<Vec<apps::RunningApp>>,
     media_tx: Sender<Cmd>,
     media_cache: Mutex<MediaCache>,
-    claude: Mutex<ClaudeStatus>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -97,6 +89,12 @@ fn overlay_regions(window: WebviewWindow, regions: Vec<overlay::Region>) {
 #[tauri::command]
 fn overlay_capture(window: WebviewWindow, on: bool) {
     overlay::set_captured(window.app_handle(), window.label(), on);
+}
+
+/// Un campo de texto de la interfaz recibió o perdió el foco: activa la ventana para poder escribir.
+#[tauri::command]
+fn text_focus(window: WebviewWindow, on: bool) {
+    overlay::text_focus(&window, on);
 }
 
 #[tauri::command]
@@ -196,6 +194,46 @@ fn app_launch(state: State<'_, AppState>, path: String, args: Option<String>) ->
     apps::launch(&path, &args)
 }
 
+#[tauri::command]
+fn clipboard_list() -> Vec<clipboard::Clip> {
+    clipboard::HISTORY.list()
+}
+
+/// Copia al portapapeles una entrada del historial (queda lista para Ctrl+V).
+#[tauri::command]
+fn clipboard_use(id: u64) -> Result<(), String> {
+    let t = clipboard::HISTORY.get(id).ok_or("esa entrada ya no existe")?;
+    clipboard::sys::write_text(&t)
+}
+
+#[tauri::command]
+fn clipboard_pin(id: u64) {
+    clipboard::HISTORY.toggle_pin(id);
+}
+
+#[tauri::command]
+fn clipboard_remove(id: u64) {
+    clipboard::HISTORY.remove(id);
+}
+
+#[tauri::command]
+fn clipboard_clear() {
+    clipboard::HISTORY.clear();
+}
+
+#[tauri::command]
+async fn launcher_search(query: String) -> Vec<launcher::Entry> {
+    if query.len() > 80 {
+        return Vec::new();
+    }
+    tauri::async_runtime::spawn_blocking(move || launcher::search(&query, 7)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn launcher_launch(lnk: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || launcher::launch(&lnk)).await.map_err(|e| e.to_string())?
+}
+
 fn start_apps_thread(app: AppHandle) {
     let _ = std::thread::Builder::new()
         .name("blannn-apps".into())
@@ -236,7 +274,6 @@ fn start_apps_thread(app: AppHandle) {
 fn public_config(state: &AppState) -> Config {
     let mut c = lock(&state.config).clone();
     c.autostart = autostart::is_enabled();
-    c.claude_token.clear(); // el token no sale del backend
     c
 }
 
@@ -263,8 +300,7 @@ async fn set_config(
         || new.dock.enabled != old.dock.enabled
         || new.dock.monitors != old.dock.monitors
         || new.dock.replace_taskbar != old.dock.replace_taskbar
-        || new.side.enabled != old.side.enabled
-        || new.side.monitors != old.side.monitors;
+        ;
     *lock(&state.config) = new;
     if layout_changed {
         resync(&app);
@@ -387,6 +423,35 @@ async fn mixer_set(exe: String, volume: Option<f32>, muted: Option<bool>) -> Res
         .map_err(|e| e.to_string())
 }
 
+/// Sesión de audio de la fuente que suena en el reproductor (para ajustar su volumen, no el general).
+#[tauri::command]
+async fn media_volume(app: String) -> Result<Option<sysctl::MixerApp>, String> {
+    if app.len() > 520 {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || sysctl::mixer_for(&app)).await.map_err(|e| e.to_string())
+}
+
+/// Apps con ventana (también las ocultas en la bandeja) que se pueden cerrar.
+/// Cuadro "Abrir archivo" de Windows para anclar una app, carpeta o archivo en la barra. `None` si se cancela.
+#[tauri::command]
+async fn pick_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(apps::pick_file).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn bg_apps() -> Result<Vec<bgapps::BgApp>, String> {
+    tauri::async_runtime::spawn_blocking(bgapps::list).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn bg_app_close(exe: String) -> Result<u32, String> {
+    if exe.len() > 520 {
+        return Err("ruta demasiado larga".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || bgapps::close(&exe)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn audio_outputs() -> Result<Vec<devices::OutDevice>, String> {
     tauri::async_runtime::spawn_blocking(devices::outputs).await.map_err(|e| e.to_string())
@@ -400,11 +465,6 @@ async fn audio_set_output(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || devices::set_output(&id))
         .await
         .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn wireless_devices() -> Result<Vec<devices::Wireless>, String> {
-    tauri::async_runtime::spawn_blocking(devices::wireless).await.map_err(|e| e.to_string())
 }
 
 /// Abre una página de GitHub en el navegador (solo https://github.com/…, para avisos de actualización).
@@ -479,51 +539,6 @@ async fn volume_set(level: f32) -> Result<audio::VolumeState, String> {
 #[tauri::command]
 async fn volume_mute(muted: bool) -> Result<audio::VolumeState, String> {
     audio::set_mute(muted)
-}
-
-// ───────────────────────── Claude Code ─────────────────────────
-
-#[derive(Serialize)]
-struct ClaudeInfo {
-    running: bool,
-    port: u16,
-    error: Option<String>,
-    hooks_installed: bool,
-}
-
-#[tauri::command]
-fn claude_info(state: State<'_, AppState>) -> ClaudeInfo {
-    let port = lock(&state.config).claude_port;
-    let c = lock(&state.claude);
-    ClaudeInfo {
-        running: c.server.is_some(),
-        port: c.server.as_ref().map(|s| s.port).unwrap_or(port),
-        error: c.error.clone(),
-        hooks_installed: claude_hooks::status(),
-    }
-}
-
-#[tauri::command]
-fn claude_sessions(state: State<'_, AppState>) -> Vec<claude_state::Session> {
-    lock(&state.claude)
-        .server
-        .as_ref()
-        .map(|s| s.snapshot())
-        .unwrap_or_default()
-}
-
-#[tauri::command]
-fn claude_install_hooks(state: State<'_, AppState>) -> Result<String, String> {
-    let (port, token) = {
-        let c = lock(&state.config);
-        (c.claude_port, c.claude_token.clone())
-    };
-    claude_hooks::install(port, &token)
-}
-
-#[tauri::command]
-fn claude_remove_hooks() -> Result<usize, String> {
-    claude_hooks::uninstall()
 }
 
 // ───────────────────────── bandeja ─────────────────────────
@@ -673,22 +688,6 @@ fn spawn_media_thread(app: &AppHandle, rx: mpsc::Receiver<Cmd>) {
         });
 }
 
-fn start_claude(app: &AppHandle, state: &AppState) {
-    let (port, token) = {
-        let c = lock(&state.config);
-        (c.claude_port, c.claude_token.clone())
-    };
-    let handle = app.clone();
-    let on_change: claude_server::OnChange = Arc::new(move |sessions| {
-        let _ = handle.emit("claude:update", sessions);
-    });
-    let mut status = lock(&state.claude);
-    match claude_server::start(port, token, on_change) {
-        Ok(server) => status.server = Some(server),
-        Err(e) => status.error = Some(e),
-    }
-}
-
 pub fn run() {
     // Si hay un fallo, la barra de Windows no debe quedar oculta.
     let prev_hook = std::panic::take_hook();
@@ -711,7 +710,6 @@ pub fn run() {
         apps_last: Mutex::new(Vec::new()),
         media_tx,
         media_cache: Mutex::new(MediaCache::default()),
-        claude: Mutex::new(ClaudeStatus::default()),
     };
 
     tauri::Builder::default()
@@ -725,10 +723,18 @@ pub fn run() {
             island_ready,
             open_settings,
             start_menu,
+            clipboard_list,
+            clipboard_use,
+            clipboard_pin,
+            clipboard_remove,
+            clipboard_clear,
+            launcher_search,
+            launcher_launch,
             ui_log,
             overlay_info,
             overlay_regions,
             overlay_capture,
+            text_focus,
             monitors_list,
             apps_running,
             apps_icons,
@@ -748,24 +754,22 @@ pub fn run() {
             brightness_set,
             mixer_list,
             mixer_set,
+            media_volume,
+            bg_apps,
+            pick_file,
+            bg_app_close,
             audio_outputs,
             audio_set_output,
-            wireless_devices,
             media_get,
             media_cmd,
             media_seek,
             volume_get,
             volume_set,
             volume_mute,
-            claude_info,
-            claude_sessions,
-            claude_install_hooks,
-            claude_remove_hooks,
         ])
         .setup(move |app| {
             mem::iniciar();
             let handle = app.handle().clone();
-            let state = app.state::<AppState>();
             // Si el inicio automático está activo, refresca la ruta del exe
             // (por si el usuario movió la carpeta).
             if autostart::is_enabled() {
@@ -775,7 +779,6 @@ pub fn run() {
             shell::recover_after_crash();
             spawn_media_thread(&handle, media_rx);
             spawn_meter_thread(&handle);
-            start_claude(&handle, &state);
             build_tray(&handle, &language)?;
             resync(&handle);
             overlay::start_poller(handle.clone());
@@ -790,6 +793,7 @@ pub fn run() {
                 );
             }
             start_apps_thread(handle.clone());
+            clipboard::start();
             Ok(())
         })
         .build(tauri::generate_context!())

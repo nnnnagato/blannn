@@ -76,7 +76,8 @@ fn fnv(s: &str) -> u64 {
 }
 
 fn icons_dir() -> PathBuf {
-    crate::config::data_dir().join("icons")
+    // "icons-v3": los de versiones anteriores eran de 32 px o salían del revés.
+    crate::config::data_dir().join("icons-v3")
 }
 
 fn icon_file(exe: &str) -> PathBuf {
@@ -332,18 +333,35 @@ mod imp {
         }
     }
 
+    /// Selector de archivos nativo (WinForms en un PowerShell oculto con hilo STA). Resuelve accesos directos.
+    pub fn pick_file() -> Option<String> {
+        let script = "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog;             $d.Title='blannn'; $d.Filter='Aplicaciones y accesos directos|*.exe;*.lnk|Todos los archivos|*.*'; $d.DereferenceLinks=$true;             if($d.ShowDialog() -eq 'OK'){[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Write-Output $d.FileName}";
+        let out = std::process::Command::new("powershell.exe")
+            .args(["-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() || path.len() > 520 { None } else { Some(path) }
+    }
+
     pub fn extract_icon(exe: &str, dest: &std::path::Path) -> bool {
         if let Some(dir) = dest.parent() {
             if std::fs::create_dir_all(dir).is_err() {
                 return false;
             }
         }
-        let script = "Add-Type -AssemblyName System.Drawing; \
-            $i=[System.Drawing.Icon]::ExtractAssociatedIcon($env:BLANNN_SRC); \
-            if($i -eq $null){exit 2}; \
-            $i.ToBitmap().Save($env:BLANNN_DST,[System.Drawing.Imaging.ImageFormat]::Png)";
+        // Icono de 128 px con transparencia (IShellItemImageFactory); si falla, el de 32 px de siempre.
+        let script = format!(
+            "{}\nif (-not (Test-Path -LiteralPath $env:BLANNN_DST)) {{ $i=[System.Drawing.Icon]::ExtractAssociatedIcon($env:BLANNN_SRC); if($i -eq $null){{exit 2}}; $i.ToBitmap().Save($env:BLANNN_DST,[System.Drawing.Imaging.ImageFormat]::Png) }}",
+            include_str!("icon_extract.ps1").replace("{ exit 2 }", "{ }")
+        );
+        use base64::Engine;
+        let utf16: Vec<u8> = script.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+        let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
         std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded])
             .env("BLANNN_SRC", exe)
             .env("BLANNN_DST", dest)
             .creation_flags(CREATE_NO_WINDOW)
@@ -373,6 +391,9 @@ mod imp {
     pub fn launch(_path: &str, _args: &str) -> Result<(), String> {
         Err("solo disponible en Windows".into())
     }
+    pub fn pick_file() -> Option<String> {
+        None
+    }
     pub fn extract_icon(_exe: &str, _dest: &std::path::Path) -> bool {
         false
     }
@@ -380,7 +401,7 @@ mod imp {
 
 #[cfg_attr(not(windows), allow(unused_imports))]
 pub use imp::exe_of;
-pub use imp::{focus, launch, running};
+pub use imp::{focus, launch, pick_file, running};
 use imp::extract_icon;
 
 #[cfg(test)]
@@ -407,5 +428,19 @@ mod tests {
         let (got, missing) = c.lookup(&["C:\\no\\existe-blannn-test.exe".into()]);
         assert!(got.is_empty());
         assert_eq!(missing.len(), 1);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests_icon {
+    #[test]
+    #[ignore = "usa PowerShell y el escritorio real"]
+    fn icono_hd() {
+        let dest = std::env::temp_dir().join("blannn-test-icon.png");
+        let _ = std::fs::remove_file(&dest);
+        let ok = super::extract_icon(r"C:\Windows\System32\notepad.exe", &dest);
+        let len = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+        println!("ok={ok} bytes={len} -> {}", dest.display());
+        assert!(ok && len > 0);
     }
 }

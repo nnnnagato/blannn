@@ -40,6 +40,13 @@ fn key(exe: &str) -> String {
     exe.rsplit(['\\', '/']).next().unwrap_or(exe).to_lowercase()
 }
 
+/// "Spotify.exe" / "C:\x\Chrome.exe" / "Microsoft.ZuneMusic_8wek!App" → "spotify" / "chrome" / "app".
+#[cfg_attr(not(windows), allow(dead_code))]
+fn media_stem(id: &str) -> String {
+    let base = id.rsplit(['\\', '/', '!']).next().unwrap_or(id).to_lowercase();
+    base.strip_suffix(".exe").unwrap_or(&base).to_string()
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -52,6 +59,7 @@ mod imp {
     };
     use windows::Win32::Foundation::{FILETIME, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
     use windows::Win32::Media::Audio::{
         eMultimedia, eRender, AudioSessionStateExpired, IAudioSessionControl2, IAudioSessionManager2,
         IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
@@ -212,7 +220,7 @@ mod imp {
     // ───────── mezclador por app ─────────
 
     /// Sesiones de audio (activas o en pausa, como el mezclador de Windows) del dispositivo de salida: `(exe, control de volumen)`.
-    fn sessions() -> Vec<(String, ISimpleAudioVolume)> {
+    fn sessions() -> Vec<(String, ISimpleAudioVolume, f32)> {
         let mut out = Vec::new();
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -236,7 +244,8 @@ mod imp {
                 let Ok(pid) = c2.GetProcessId() else { continue };
                 let Some(exe) = crate::apps::exe_of(pid) else { continue };
                 if let Ok(vol) = ctl.cast::<ISimpleAudioVolume>() {
-                    out.push((exe, vol));
+                    let peak = ctl.cast::<IAudioMeterInformation>().and_then(|m| m.GetPeakValue()).unwrap_or(0.0);
+                    out.push((exe, vol, peak));
                 }
             }
         }
@@ -245,7 +254,7 @@ mod imp {
 
     pub fn mixer() -> Vec<MixerApp> {
         let mut out: Vec<MixerApp> = Vec::new();
-        for (exe, vol) in sessions() {
+        for (exe, vol, _) in sessions() {
             let k = key(&exe);
             if out.iter().any(|a| key(&a.exe) == k) {
                 continue; // varias sesiones del mismo programa (p. ej. un navegador): una sola fila
@@ -256,9 +265,31 @@ mod imp {
         out
     }
 
+    /// Sesión de audio que corresponde a la fuente multimedia (`Spotify.exe`, `Chrome`, `MSEdge`…).
+    /// Si el nombre no coincide (p. ej. Firefox usa un identificador opaco) se toma la que está sonando.
+    pub fn mixer_for(app_id: &str) -> Option<MixerApp> {
+        let want = media_stem(app_id);
+        let ss = sessions();
+        let by_name = if want.len() >= 3 {
+            ss.iter().find(|(e, _, _)| {
+                let stem = media_stem(e);
+                stem == want || stem.starts_with(&want) || want.starts_with(&stem)
+            })
+        } else {
+            None
+        };
+        let best = by_name.or_else(|| {
+            ss.iter()
+                .filter(|(_, _, p)| *p > 0.001)
+                .max_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+        })?;
+        let (volume, muted) = unsafe { (best.1.GetMasterVolume().unwrap_or(1.0), best.1.GetMute().map(|b| b.as_bool()).unwrap_or(false)) };
+        Some(MixerApp { name: crate::apps::short_name(&best.0), exe: best.0.clone(), volume, muted })
+    }
+
     pub fn mixer_set(exe: &str, volume: Option<f32>, muted: Option<bool>) {
         let k = key(exe);
-        for (e, vol) in sessions() {
+        for (e, vol, _) in sessions() {
             if key(&e) != k {
                 continue;
             }
@@ -296,13 +327,23 @@ mod imp {
         Vec::new()
     }
     pub fn mixer_set(_exe: &str, _volume: Option<f32>, _muted: Option<bool>) {}
+    pub fn mixer_for(_app_id: &str) -> Option<MixerApp> {
+        None
+    }
 }
 
-pub use imp::{brightness_get, brightness_set, mixer, mixer_set, radios, set_radio, stats};
+pub use imp::{brightness_get, brightness_set, mixer, mixer_for, mixer_set, radios, set_radio, stats};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raiz_de_fuente_multimedia() {
+        assert_eq!(media_stem("Spotify.exe"), "spotify");
+        assert_eq!(media_stem("C:\\Apps\\Chrome.EXE"), "chrome");
+        assert_eq!(media_stem("MSEdge"), "msedge");
+    }
 
     #[test]
     fn clave_de_exe() {

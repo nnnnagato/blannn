@@ -1,6 +1,5 @@
 import { call } from "./ipc";
 import type { AppConfig, ConfigPatch } from "./types";
-import { setGlassEnabled } from "./glass";
 import { resolveLang, setLang } from "./i18n";
 
 type Listener = (c: AppConfig) => void;
@@ -15,15 +14,22 @@ export class ConfigStore {
   private listeners = new Set<Listener>();
 
   async load(): Promise<void> {
-    this.value = await call<AppConfig>("get_config");
+    this.value = this.normalize(await call<AppConfig>("get_config"));
     this.apply();
   }
 
   /** Aplica el parche en Rust (valida y persiste) y actualiza la interfaz. */
   async set(patch: ConfigPatch): Promise<void> {
-    this.value = await call<AppConfig>("set_config", { patch });
+    this.value = this.normalize(await call<AppConfig>("set_config", { patch }));
     this.apply();
     this.listeners.forEach((l) => l(this.value));
+  }
+
+  /** Tolera un backend más antiguo (p. ej. otra instancia aún abierta) que no envíe campos nuevos. */
+  private normalize(c: AppConfig): AppConfig {
+    c.module_order ??= [];
+    c.disabled_modules ??= [];
+    return c;
   }
 
   /** Recarga desde Rust (p. ej. si cambió desde la bandeja). */
@@ -57,8 +63,8 @@ export class ConfigStore {
     const root = document.documentElement;
     root.style.setProperty("--accent", this.value.accent);
     root.style.setProperty("--accent-rgb", hexToRgb(this.value.accent));
-    root.dataset.glass = this.value.glass;
-    setGlassEnabled(this.value.glass === "high");
+    const [r, g, b] = hexToRgb(this.value.accent).split(",").map((n) => Number(n));
+    root.style.setProperty("--on-accent", 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#14161b" : "#ffffff");
     root.dataset.theme = this.resolveTheme();
     setLang(resolveLang(this.value.language));
   }

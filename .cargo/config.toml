@@ -1,0 +1,4 @@
+# La carpeta de compilación vive fuera de src-tauri: así el observador de `tauri dev` no la recorre
+# (evita los avisos EBUSY al recompilar con la app abierta).
+[build]
+target-dir = "target"

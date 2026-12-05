@@ -1,5 +1,13 @@
 import type { ModuleDef } from "../core/module";
 import { slider } from "../ui/controls";
+import { registerIcon } from "../core/dom";
+
+registerIcon("toggles", '<rect x="3.4" y="5.4" width="17.2" height="5.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.8" cy="8" r="1.7"/><rect x="3.4" y="13.4" width="17.2" height="5.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7.2" cy="16" r="1.7"/>');
+registerIcon("wifi", '<path d="M3.6 9.4a12.4 12.4 0 0 1 16.8 0M6.6 12.6a8 8 0 0 1 10.8 0M9.6 15.8a3.6 3.6 0 0 1 4.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="19" r="1.5"/>');
+registerIcon("bluetooth", '<path d="M7 7.6l10 8.8-5 4V3.6l5 4-10 8.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>');
+registerIcon("notch", '<rect x="3.4" y="4" width="17.2" height="16" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 4v1.6a1.6 1.6 0 0 0 1.6 1.6h3.6a1.6 1.6 0 0 0 1.6-1.6V4" fill="currentColor"/>');
+registerIcon("dock", '<rect x="3.4" y="5" width="17.2" height="11" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="18.4" width="10" height="2" rx="1"/>');
+registerIcon("brightness", '<circle cx="12" cy="12" r="3.6"/><path d="M12 3.6v2M12 18.4v2M3.6 12h2M18.4 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
 
 interface Radios {
   wifi: boolean | null;
@@ -11,13 +19,7 @@ export const control: ModuleDef = {
   name: { es: "Control", en: "Control" },
   icon: "toggles",
   order: 25,
-  create({ h, icon, registerIcon, call, config, island, volume: vol, t }) {
-    registerIcon("toggles", '<rect x="3.4" y="5.4" width="17.2" height="5.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.8" cy="8" r="1.7"/><rect x="3.4" y="13.4" width="17.2" height="5.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7.2" cy="16" r="1.7"/>');
-    registerIcon("wifi", '<path d="M3.6 9.4a12.4 12.4 0 0 1 16.8 0M6.6 12.6a8 8 0 0 1 10.8 0M9.6 15.8a3.6 3.6 0 0 1 4.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="19" r="1.5"/>');
-    registerIcon("bluetooth", '<path d="M7 7.6l10 8.8-5 4V3.6l5 4-10 8.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>');
-    registerIcon("notch", '<rect x="3.4" y="4" width="17.2" height="16" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.6 4v1.6a1.6 1.6 0 0 0 1.6 1.6h3.6a1.6 1.6 0 0 0 1.6-1.6V4" fill="currentColor"/>');
-    registerIcon("dock", '<rect x="3.4" y="5" width="17.2" height="11" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="18.4" width="10" height="2" rx="1"/>');
-    registerIcon("brightness", '<circle cx="12" cy="12" r="3.6"/><path d="M12 3.6v2M12 18.4v2M3.6 12h2M18.4 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
+  create({ h, icon, call, config, island, volume: vol, t }) {
 
     const tile = (ico: string, label: string, onClick: () => void) => {
       const el = h("button", { class: "ctl-tile", type: "button", onClick }, h("span", { class: "ctl-ico" }, icon(ico, 20)), h("span", { class: "ctl-lbl" }, label));
